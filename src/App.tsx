@@ -6,8 +6,8 @@ import { TenantProvider } from "@/features/workspaces/TenantContext";
 import { AppLayout } from "@/features/app/AppLayout";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { OperationsPage } from "@/features/operations/OperationsPage";
+import { NRSSimulationPage } from "@/features/nrs/NRSSimulationPage";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import "./App.css";
 
 function App() {
   return (
@@ -28,6 +28,10 @@ function App() {
               <Route path="/app/invoices" element={<DashboardPage />} />
               <Route path="/app/reports" element={<DashboardPage />} />
               <Route path="/app/operations" element={<OperationsPage />} />
+              <Route
+                path="/app/nrs-simulation"
+                element={<NRSSimulationPage />}
+              />
             </Route>
           </Route>
           <Route path="/" element={<Navigate to="/app" replace />} />

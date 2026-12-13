@@ -6,6 +6,22 @@ export type RecordStatus = "active" | "inactive";
 export type CatalogueItemType = "product" | "service";
 export type TaxScheme = "normal" | "vat" | "exempt";
 export type TaxType = "vat" | "withholding" | "levy" | "other";
+export type NRSEnvironment = "development" | "simulation" | "official_nrs";
+export type NRSScenario =
+  | "taxpayer_registration_success"
+  | "taxpayer_registration_rejected"
+  | "invoice_validation_success"
+  | "invoice_validation_failed"
+  | "irn_generation_success"
+  | "signing_success"
+  | "signing_failed"
+  | "certificate_expired"
+  | "submission_accepted"
+  | "submission_rejected"
+  | "submission_timeout"
+  | "duplicate_submission"
+  | "webhook_received"
+  | "retry_success";
 
 export interface Profile {
   id: string;
@@ -146,4 +162,91 @@ export interface Tax {
   active: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface NRSIntegrationSettings {
+  business_id: string;
+  environment: NRSEnvironment;
+  provider_type: "mock" | "real";
+  is_official_authorized: boolean;
+  official_config_verified_at: string | null;
+  settings: Record<string, unknown>;
+}
+
+export interface NRSTestTaxpayer {
+  id: string;
+  business_id: string;
+  name: string;
+  tin: string;
+  rc_number: string | null;
+  address: string | null;
+  registration_status: "pending" | "registered" | "rejected" | "SIMULATED";
+  environment: NRSEnvironment;
+  is_simulated: boolean;
+  simulated_response: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface NRSTestServiceId {
+  id: string;
+  business_id: string;
+  taxpayer_id: string;
+  service_id: string;
+  environment: NRSEnvironment;
+  is_simulated: boolean;
+  active: boolean;
+  created_at: string;
+}
+
+export interface NRSSubmission {
+  id: string;
+  business_id: string;
+  invoice_id: string | null;
+  taxpayer_id: string | null;
+  environment: NRSEnvironment;
+  provider_type: "mock" | "real";
+  scenario: NRSScenario;
+  status: string;
+  is_simulated: boolean;
+  irn: string | null;
+  service_id: string | null;
+  canonical_payload: Record<string, unknown>;
+  ubl_payload: Record<string, unknown>;
+  validation_errors: string[];
+  signed_payload: Record<string, unknown> | null;
+  simulated_response: Record<string, unknown>;
+  test_qr: string | null;
+  attempt_count: number;
+  submitted_at: string | null;
+  accepted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NRSSubmissionAttempt {
+  id: string;
+  submission_id: string;
+  business_id: string;
+  attempt_number: number;
+  phase: string;
+  status: string;
+  is_simulated: boolean;
+  request_payload: Record<string, unknown>;
+  response_payload: Record<string, unknown>;
+  validation_errors: string[];
+  started_at: string;
+  completed_at: string | null;
+}
+
+export interface NRSAuditEvent {
+  id: string;
+  business_id: string;
+  submission_id: string | null;
+  environment: NRSEnvironment;
+  provider_type: "mock" | "real";
+  event_type: string;
+  is_simulated: boolean;
+  actor_user_id: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
 }
