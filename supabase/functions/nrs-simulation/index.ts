@@ -290,7 +290,7 @@ Deno.serve(async (req) => {
 
     const { data: invoice } = await admin
       .from("invoices")
-      .select("*, invoice_items(*)")
+      .select("*, customers(*), invoice_items(*)")
       .eq("id", invoiceId)
       .eq("business_id", businessId)
       .maybeSingle();
@@ -330,6 +330,16 @@ Deno.serve(async (req) => {
       validationErrors.push("A registered test taxpayer is required");
     if (!service) validationErrors.push("A test Service ID is required");
     if (!invoice.customer_id) validationErrors.push("Customer is required");
+    if (!invoice.invoice_number?.trim())
+      validationErrors.push("Invoice number is required");
+    if (!["380", "381", "384", "388", "389"].includes(invoice.invoice_type_code ?? "380"))
+      validationErrors.push("Unsupported UBL invoice type code");
+    if (invoice.currency !== "NGN")
+      validationErrors.push("Invoice currency must be NGN");
+    if (invoice.tax_currency !== "NGN")
+      validationErrors.push("Tax currency must be NGN");
+    if (!invoice.issue_date)
+      validationErrors.push("Issue date is required");
     if (
       Number(invoice.grand_total) !==
       roundMoney(
@@ -342,6 +352,16 @@ Deno.serve(async (req) => {
     }
     if (!invoice.invoice_items || invoice.invoice_items.length === 0)
       validationErrors.push("At least one invoice line is required");
+    for (const line of invoice.invoice_items ?? []) {
+      if (!String(line.description ?? "").trim())
+        validationErrors.push("Invoice line description is required");
+      if (Number(line.quantity) <= 0)
+        validationErrors.push("Invoice line quantity must be positive");
+      if (!line.unit_code)
+        validationErrors.push("Invoice line unit code is required");
+      if (!["S", "Z", "E", "G", "O"].includes(line.tax_category_code ?? "S"))
+        validationErrors.push("Invoice line tax category code is invalid");
+    }
 
     if (scenario === "invoice_validation_failed")
       validationErrors.push(
@@ -352,12 +372,24 @@ Deno.serve(async (req) => {
       label: "SIMULATED",
       schema: "NRS-CANONICAL-TEST-v1",
       invoiceNumber: invoice.invoice_number,
+      invoiceTypeCode: invoice.invoice_type_code ?? "380",
       issueDate: invoice.issue_date,
+      dueDate: invoice.due_date,
       currency: invoice.currency,
+      taxCurrency: invoice.tax_currency ?? "NGN",
+      purchaseOrderReference: invoice.purchase_order_reference,
+      buyerReference: invoice.buyer_reference,
+      payment: {
+        method: invoice.payment_method,
+        reference: invoice.payment_reference,
+      },
       supplier: { businessId, simulationTin: taxpayer?.tin ?? null },
       customer: {
         id: invoice.customer_id,
         name: (invoice.customers as { name?: string } | null)?.name ?? null,
+        taxIdentificationNumber: (invoice.customers as { tax_identification_number?: string } | null)?.tax_identification_number ?? null,
+        address: (invoice.customers as { address?: string } | null)?.address ?? null,
+        country: (invoice.customers as { country?: string } | null)?.country ?? null,
       },
       totals: {
         subtotal: Number(invoice.subtotal),
@@ -476,19 +508,29 @@ Deno.serve(async (req) => {
             partyIdentification: { tin: taxpayer?.tin ?? null },
           },
           accountingCustomerParty: {
-            partyIdentification: { id: invoice.customer_id },
+            partyIdentification: {
+              id: invoice.customer_id,
+              tin: (invoice.customers as { tax_identification_number?: string } | null)?.tax_identification_number ?? null,
+            },
+            partyName: (invoice.customers as { name?: string } | null)?.name ?? null,
+            postalAddress: {
+              address: (invoice.customers as { address?: string } | null)?.address ?? null,
+              country: (invoice.customers as { country?: string } | null)?.country ?? null,
+            },
           },
           invoiceLines: (invoice.invoice_items ?? []).map(
             (line: Record<string, unknown>) => ({
               id: line.id,
               invoicedQuantity: line.quantity,
+              unitCode: line.unit_code,
               lineExtensionAmount: line.line_subtotal,
               item: {
                 description: line.description,
-                sellersItemIdentification: line.catalogue_item_id,
+                sellersItemIdentification: line.item_code ?? line.catalogue_item_id,
               },
               tax: {
                 taxScheme: "VAT-NG",
+                categoryCode: line.tax_category_code,
                 percent: line.tax_rate,
                 taxAmount: line.tax_amount,
               },
@@ -682,10 +724,7 @@ Deno.serve(async (req) => {
       return json({ error: "Invalid authentication scheme" }, 400);
     const secretRef = String(body.oauth_secret_ref ?? "").trim();
     if (secretRef.toLowerCase().startsWith("bearer "))
-      return json(
-        { error: "Never send credential values; store them in a vault or KMS" },
-        400,
-      );
+      return json({ error: "Never send credential values; store them in a vault or KMS" }, 400);
     const baseUrl = String(body.base_url ?? "").trim();
     if (baseUrl && !/^https:\/\//i.test(baseUrl))
       return json({ error: "Integration URLs must use HTTPS" }, 400);
@@ -698,9 +737,7 @@ Deno.serve(async (req) => {
         system_type: systemType,
         base_url: baseUrl || null,
         auth_scheme: authScheme,
-        oauth_client_id: body.oauth_client_id
-          ? String(body.oauth_client_id).trim()
-          : null,
+        oauth_client_id: body.oauth_client_id ? String(body.oauth_client_id).trim() : null,
         oauth_secret_ref: secretRef || null,
         tls_required: body.tls_required !== false,
         ndpr_enabled: body.ndpr_enabled !== false,
@@ -723,35 +760,21 @@ Deno.serve(async (req) => {
     const sourceType = String(body.source_type ?? "");
     const sourceCode = String(body.source_code ?? "").trim();
     const nrsCode = String(body.nrs_code ?? "").trim();
-    if (
-      ![
-        "tax",
-        "product",
-        "service",
-        "invoice_field",
-        "unit",
-        "currency",
-      ].includes(sourceType)
-    )
+    if (!["tax", "product", "service", "invoice_field", "unit", "currency"].includes(sourceType))
       return json({ error: "Invalid mapping source type" }, 400);
     if (!sourceCode || !nrsCode)
       return json({ error: "Source code and NRS code are required" }, 400);
 
     const { data: mapping, error } = await admin
       .from("nrs_code_mappings")
-      .upsert(
-        {
-          business_id: businessId,
-          source_type: sourceType,
-          source_code: sourceCode,
-          nrs_code: nrsCode,
-          nrs_description: body.nrs_description
-            ? String(body.nrs_description).trim()
-            : null,
-          active: true,
-        },
-        { onConflict: "business_id,source_type,source_code" },
-      )
+      .upsert({
+        business_id: businessId,
+        source_type: sourceType,
+        source_code: sourceCode,
+        nrs_code: nrsCode,
+        nrs_description: body.nrs_description ? String(body.nrs_description).trim() : null,
+        active: true,
+      }, { onConflict: "business_id,source_type,source_code" })
       .select("*")
       .single();
     if (error) return json({ error: error.message }, 400);
@@ -778,14 +801,7 @@ Deno.serve(async (req) => {
     if (!invoice.customer_id) findings.push("Customer reference is missing");
     if (!invoice.invoice_items?.length)
       findings.push("At least one invoice line is required");
-    if (
-      Number(invoice.grand_total) !==
-      roundMoney(
-        Number(invoice.subtotal) +
-          Number(invoice.tax_total) -
-          Number(invoice.discount_total),
-      )
-    )
+    if (Number(invoice.grand_total) !== roundMoney(Number(invoice.subtotal) + Number(invoice.tax_total) - Number(invoice.discount_total)))
       findings.push("Invoice totals do not reconcile");
     for (const line of invoice.invoice_items ?? []) {
       if (!String(line.description ?? "").trim())

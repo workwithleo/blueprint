@@ -7,6 +7,7 @@ import { AppLayout } from "@/features/app/AppLayout";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { OperationsPage } from "@/features/operations/OperationsPage";
 import { NRSSimulationPage } from "@/features/nrs/NRSSimulationPage";
+import { InvoicesPage } from "@/features/invoices/InvoicesPage";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 function App() {
@@ -25,7 +26,7 @@ function App() {
               }
             >
               <Route path="/app" element={<DashboardPage />} />
-              <Route path="/app/invoices" element={<DashboardPage />} />
+              <Route path="/app/invoices" element={<InvoicesPage />} />
               <Route path="/app/reports" element={<DashboardPage />} />
               <Route path="/app/operations" element={<OperationsPage />} />
               <Route
