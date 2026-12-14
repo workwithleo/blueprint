@@ -201,3 +201,41 @@ export function stableSuffix(value: string) {
   }
   return (hash >>> 0).toString(16).padStart(8, "0").toUpperCase();
 }
+
+export interface NRSInvoiceValidationInput {
+  customerId: string | null;
+  invoiceNumber: string;
+  currency: string;
+  subtotal: number;
+  tax: number;
+  discount: number;
+  grand: number;
+  lines: Array<{ description?: string | null; quantity: number }>;
+}
+
+export function validateNRSInvoice(input: NRSInvoiceValidationInput) {
+  const findings: string[] = [];
+  if (!input.customerId) findings.push("Customer is required");
+  if (!input.invoiceNumber.trim()) findings.push("Invoice number is required");
+  if (input.currency !== "NGN") findings.push("Invoice currency must be NGN");
+  if (!input.lines.length)
+    findings.push("At least one invoice line is required");
+  for (const line of input.lines) {
+    if (!line.description?.trim())
+      findings.push("Invoice line description is required");
+    if (!Number.isFinite(line.quantity) || line.quantity <= 0)
+      findings.push("Invoice line quantity must be positive");
+  }
+  const totals = reconcileTotals(
+    input.subtotal,
+    input.tax,
+    input.discount,
+    input.grand,
+  );
+  if (!totals.valid) findings.push("Invoice totals do not reconcile");
+  return { valid: findings.length === 0, findings, totals };
+}
+
+export function generateTestIRN(businessId: string, invoiceNumber: string) {
+  return `TEST-IRN-${stableSuffix(`${businessId}-${invoiceNumber}`)}-${invoiceNumber.slice(-6)}`;
+}

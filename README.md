@@ -83,3 +83,7 @@ Security-sensitive decisions are enforced by Supabase RLS policies. React permis
 ## Environment and secrets
 
 Never put a Supabase service-role key or NRS/private signing credential in frontend environment variables or source code. `.env` and local Supabase state are excluded by `.gitignore`.
+
+## User documentation
+
+See [USER_GUIDE.md](USER_GUIDE.md) for instructions on account setup, workspaces, businesses, business operations, invoice configuration, NRS simulation, switching tenants, and troubleshooting.

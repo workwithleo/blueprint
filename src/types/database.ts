@@ -22,6 +22,18 @@ export type NRSScenario =
   | "duplicate_submission"
   | "webhook_received"
   | "retry_success";
+export type NRSIntegrationSystemType =
+  | "erp"
+  | "accounting"
+  | "pos"
+  | "custom_api";
+export type NRSAuthScheme = "oauth2" | "api_key" | "none";
+export type NRSConnectionStatus =
+  | "draft"
+  | "configured"
+  | "verified"
+  | "disabled";
+export type NRSComplianceStatus = "pending" | "passed" | "warning" | "failed";
 
 export interface Profile {
   id: string;
@@ -248,5 +260,63 @@ export interface NRSAuditEvent {
   is_simulated: boolean;
   actor_user_id: string | null;
   details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface NRSCodeMapping {
+  id: string;
+  business_id: string;
+  source_type:
+    | "tax"
+    | "product"
+    | "service"
+    | "invoice_field"
+    | "unit"
+    | "currency";
+  source_code: string;
+  nrs_code: string;
+  nrs_description: string | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NRSIntegrationConnection {
+  id: string;
+  business_id: string;
+  name: string;
+  system_type: NRSIntegrationSystemType;
+  base_url: string | null;
+  auth_scheme: NRSAuthScheme;
+  oauth_client_id: string | null;
+  oauth_secret_ref: string | null;
+  tls_required: boolean;
+  ndpr_enabled: boolean;
+  status: NRSConnectionStatus;
+  settings: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NRSComplianceCheck {
+  id: string;
+  business_id: string;
+  submission_id: string | null;
+  invoice_id: string | null;
+  check_type:
+    | "schema"
+    | "ubl"
+    | "irn"
+    | "signing"
+    | "security"
+    | "total"
+    | "customer"
+    | "tax"
+    | "data_protection";
+  status: NRSComplianceStatus;
+  findings: string[] | Record<string, unknown>[];
+  environment: NRSEnvironment;
+  is_simulated: boolean;
+  checked_at: string;
   created_at: string;
 }

@@ -350,10 +350,15 @@ Deno.serve(async (req) => {
 
     const canonical = {
       label: "SIMULATED",
+      schema: "NRS-CANONICAL-TEST-v1",
       invoiceNumber: invoice.invoice_number,
       issueDate: invoice.issue_date,
       currency: invoice.currency,
       supplier: { businessId, simulationTin: taxpayer?.tin ?? null },
+      customer: {
+        id: invoice.customer_id,
+        name: (invoice.customers as { name?: string } | null)?.name ?? null,
+      },
       totals: {
         subtotal: Number(invoice.subtotal),
         tax: Number(invoice.tax_total),
@@ -464,7 +469,37 @@ Deno.serve(async (req) => {
           label: "SIMULATED",
           root: "UBLInvoice",
           version: "TEST-2.1",
-          invoiceNumber: invoice.invoice_number,
+          id: invoice.invoice_number,
+          issueDate: invoice.issue_date,
+          documentCurrencyCode: invoice.currency,
+          accountingSupplierParty: {
+            partyIdentification: { tin: taxpayer?.tin ?? null },
+          },
+          accountingCustomerParty: {
+            partyIdentification: { id: invoice.customer_id },
+          },
+          invoiceLines: (invoice.invoice_items ?? []).map(
+            (line: Record<string, unknown>) => ({
+              id: line.id,
+              invoicedQuantity: line.quantity,
+              lineExtensionAmount: line.line_subtotal,
+              item: {
+                description: line.description,
+                sellersItemIdentification: line.catalogue_item_id,
+              },
+              tax: {
+                taxScheme: "VAT-NG",
+                percent: line.tax_rate,
+                taxAmount: line.tax_amount,
+              },
+            }),
+          ),
+          taxTotal: { taxAmount: Number(invoice.tax_total) },
+          legalMonetaryTotal: {
+            lineExtensionAmount: Number(invoice.subtotal),
+            allowanceTotalAmount: Number(invoice.discount_total),
+            payableAmount: Number(invoice.grand_total),
+          },
           irn: testIrn,
         },
         validation_errors: validationErrors,
@@ -472,8 +507,17 @@ Deno.serve(async (req) => {
           ? null
           : {
               label: "SIMULATED",
-              algorithm: "TEST-ONLY",
+              standard: "JAdES",
+              profile: "TEST-ONLY-JAdES-B-B",
+              algorithm: "TEST-ONLY-SHA256",
               signature: `MOCK-SIGNATURE-${hashId(testIrn)}`,
+              signedProperties: {
+                signingTime: new Date().toISOString(),
+                contentTimestampsIncluded: true,
+                x509CertificateInfoIncluded: false,
+              },
+              warning:
+                "Not a legal signature and not accepted for official NRS submission",
             },
         simulated_response: responsePayload,
         test_qr: status === "accepted" ? testQr : null,
@@ -625,6 +669,152 @@ Deno.serve(async (req) => {
       environment: environmentInput,
       provider_type: "mock",
     });
+  }
+
+  if (action === "save_integration_connection") {
+    const name = String(body.name ?? "").trim();
+    if (!name) return json({ error: "Integration name is required" }, 400);
+    const systemType = String(body.system_type ?? "custom_api");
+    const authScheme = String(body.auth_scheme ?? "oauth2");
+    if (!["erp", "accounting", "pos", "custom_api"].includes(systemType))
+      return json({ error: "Invalid system type" }, 400);
+    if (!["oauth2", "api_key", "none"].includes(authScheme))
+      return json({ error: "Invalid authentication scheme" }, 400);
+    const secretRef = String(body.oauth_secret_ref ?? "").trim();
+    if (secretRef.toLowerCase().startsWith("bearer "))
+      return json(
+        { error: "Never send credential values; store them in a vault or KMS" },
+        400,
+      );
+    const baseUrl = String(body.base_url ?? "").trim();
+    if (baseUrl && !/^https:\/\//i.test(baseUrl))
+      return json({ error: "Integration URLs must use HTTPS" }, 400);
+
+    const { data: connection, error } = await admin
+      .from("nrs_integration_connections")
+      .insert({
+        business_id: businessId,
+        name,
+        system_type: systemType,
+        base_url: baseUrl || null,
+        auth_scheme: authScheme,
+        oauth_client_id: body.oauth_client_id
+          ? String(body.oauth_client_id).trim()
+          : null,
+        oauth_secret_ref: secretRef || null,
+        tls_required: body.tls_required !== false,
+        ndpr_enabled: body.ndpr_enabled !== false,
+        status: "configured",
+        settings: { source: "technical-compliance" },
+      })
+      .select("*")
+      .single();
+    if (error) return json({ error: error.message }, 400);
+    await audit(null, "integration.connection_configured", {
+      connection_id: connection.id,
+      system_type: systemType,
+      auth_scheme: authScheme,
+      secret_value_stored: false,
+    });
+    return json({ label: "SIMULATED", connection });
+  }
+
+  if (action === "save_code_mapping") {
+    const sourceType = String(body.source_type ?? "");
+    const sourceCode = String(body.source_code ?? "").trim();
+    const nrsCode = String(body.nrs_code ?? "").trim();
+    if (
+      ![
+        "tax",
+        "product",
+        "service",
+        "invoice_field",
+        "unit",
+        "currency",
+      ].includes(sourceType)
+    )
+      return json({ error: "Invalid mapping source type" }, 400);
+    if (!sourceCode || !nrsCode)
+      return json({ error: "Source code and NRS code are required" }, 400);
+
+    const { data: mapping, error } = await admin
+      .from("nrs_code_mappings")
+      .upsert(
+        {
+          business_id: businessId,
+          source_type: sourceType,
+          source_code: sourceCode,
+          nrs_code: nrsCode,
+          nrs_description: body.nrs_description
+            ? String(body.nrs_description).trim()
+            : null,
+          active: true,
+        },
+        { onConflict: "business_id,source_type,source_code" },
+      )
+      .select("*")
+      .single();
+    if (error) return json({ error: error.message }, 400);
+    await audit(null, "schema.code_mapping_saved", {
+      source_type: sourceType,
+      source_code: sourceCode,
+      nrs_code: nrsCode,
+    });
+    return json({ label: "SIMULATED", mapping });
+  }
+
+  if (action === "run_compliance_check") {
+    const invoiceId = String(body.invoice_id ?? "");
+    const { data: invoice } = await admin
+      .from("invoices")
+      .select("*, invoice_items(*)")
+      .eq("id", invoiceId)
+      .eq("business_id", businessId)
+      .maybeSingle();
+    if (!invoice)
+      return json({ error: "Invoice not found for this business" }, 404);
+
+    const findings: string[] = [];
+    if (!invoice.customer_id) findings.push("Customer reference is missing");
+    if (!invoice.invoice_items?.length)
+      findings.push("At least one invoice line is required");
+    if (
+      Number(invoice.grand_total) !==
+      roundMoney(
+        Number(invoice.subtotal) +
+          Number(invoice.tax_total) -
+          Number(invoice.discount_total),
+      )
+    )
+      findings.push("Invoice totals do not reconcile");
+    for (const line of invoice.invoice_items ?? []) {
+      if (!String(line.description ?? "").trim())
+        findings.push("Invoice line description is missing");
+      if (Number(line.quantity) <= 0)
+        findings.push("Invoice line quantity must be positive");
+    }
+
+    const status = findings.length ? "failed" : "passed";
+    const { data: check, error } = await admin
+      .from("nrs_compliance_checks")
+      .insert({
+        business_id: businessId,
+        invoice_id: invoiceId,
+        check_type: "schema",
+        status,
+        findings,
+        environment,
+        is_simulated: true,
+      })
+      .select("*")
+      .single();
+    if (error) return json({ error: error.message }, 400);
+    await audit(null, `compliance.schema_check.${status}`, {
+      invoice_id: invoiceId,
+      findings,
+      is_simulated: true,
+    });
+    return json({ label: "SIMULATED", check });
   }
 
   return json({ error: "Unknown action" }, 400);

@@ -4,6 +4,8 @@ import {
   MockSigningProvider,
   RealNRSProvider,
   reconcileTotals,
+  validateNRSInvoice,
+  generateTestIRN,
 } from "./nrsSimulation";
 
 describe("Mock NRS provider", () => {
@@ -76,6 +78,55 @@ describe("Mock NRS provider", () => {
       actual: 107500,
     });
     expect(reconcileTotals(100000, 7500, 0, 108000).valid).toBe(false);
+  });
+
+  it("validates NRS invoice compliance", async () => {
+    const provider = new MockNRSProvider();
+    const valid = await provider.validateInvoice({
+      invoiceId: "invoice-1",
+      scenario: "invoice_validation_success",
+    });
+    const invalid = await provider.validateInvoice({
+      invoiceId: "invoice-2",
+      scenario: "invoice_validation_failed",
+    });
+    expect(valid.status).toBe("accepted");
+    expect(invalid.status).toBe("rejected");
+    expect(invalid.data.errors).not.toHaveLength(0);
+  });
+
+  it("validates required invoice fields and NGN totals", () => {
+    const valid = validateNRSInvoice({
+      customerId: "customer-1",
+      invoiceNumber: "INV-000001",
+      currency: "NGN",
+      subtotal: 100000,
+      tax: 7500,
+      discount: 0,
+      grand: 107500,
+      lines: [{ description: "Engineering service", quantity: 1 }],
+    });
+    expect(valid.valid).toBe(true);
+
+    const invalid = validateNRSInvoice({
+      customerId: null,
+      invoiceNumber: "",
+      currency: "USD",
+      subtotal: 100000,
+      tax: 7500,
+      discount: 0,
+      grand: 108000,
+      lines: [{ description: "", quantity: 0 }],
+    });
+    expect(invalid.valid).toBe(false);
+    expect(invalid.findings.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("generates deterministic test IRNs", () => {
+    const first = generateTestIRN("business-1", "TEST-INV-000001");
+    const second = generateTestIRN("business-1", "TEST-INV-000001");
+    expect(first).toBe(second);
+    expect(first).toMatch(/^TEST-IRN-[A-Z0-9]+-000001$/);
   });
 
   it("uses test-only signing and detects signing failures", async () => {
