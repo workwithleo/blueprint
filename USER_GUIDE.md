@@ -2,6 +2,35 @@
 
 This guide explains how to create an account and use the platform to organise workspaces, businesses, customers, catalogue items, branches, taxes, invoice settings, and NRS simulations.
 
+## Navigation at a glance
+
+Use this map to move around the platform:
+
+| Area | Purpose | Where to find it |
+|---|---|---|
+| Dashboard | Review the active workspace and business, setup progress, invoice placeholders, and recent activity | **Dashboard** in the desktop sidebar or bottom mobile navigation |
+| Invoices | Opens the Dashboard in the current version | **Invoices** in navigation |
+| Reports | Opens the Dashboard in the current version | **Reports** in navigation |
+| Operations | Add and manage customers, catalogue items, branches, tax profiles, numbering settings, and taxes | **Operations** in navigation |
+| NRS | Run simulated NRS scenarios and prepare the integration/compliance foundation | **NRS** in navigation |
+| Workspace | Select or create a workspace | Workspace selector and **Create workspace** in the desktop sidebar |
+| Business | Select a business in the active workspace | Business selector in the desktop sidebar |
+| Settings | The control is currently not connected to a settings page | Desktop sidebar |
+| Sign out | End the current signed-in session | Bottom of the desktop sidebar |
+
+The desktop sidebar contains workspace and business selectors. On smaller screens, use the bottom navigation for Dashboard, Operations, NRS, and the placeholder Invoices and Reports links.
+
+## Recommended first-time workflow
+
+1. Create an account and sign in.
+2. Create a workspace.
+3. Create one business in that workspace.
+4. Open **Operations** and complete Customers, Catalogue, Branches, Tax profile, Invoice numbering, and Taxes.
+5. Return to the Dashboard and confirm the active business.
+6. Open **NRS** to test integration scenarios or prepare the Technical & Compliance foundation.
+
+A new business is configured separately. Switching workspaces or businesses does not copy customers, catalogue items, branches, taxes, or NRS results between them.
+
 ## 1. Sign in or create an account
 
 1. Open the Link e-Invoice application.
@@ -56,9 +85,28 @@ The Dashboard shows:
 
 Actual invoice creation and reporting are not available in the current platform version. The **Invoices** and **Reports** navigation items currently open the Dashboard.
 
+### How to use the Dashboard
+
+1. Check the workspace name above the greeting and the business name in the greeting itself.
+2. Use the setup card links to open **Business operations** or **Test NRS integration**.
+3. Use **Run NRS simulation** to open the NRS page directly.
+4. The invoice counters are summaries only. They do not create or edit invoices in this version.
+5. Use the **View all** control beside Recent invoices only if invoice management becomes available; it is a placeholder in the current product.
+
 ## 5. Manage business operations
 
 Open **Operations** from the sidebar or mobile navigation. The active business determines which records you can view or change.
+
+At the top of Operations, select one of these tabs:
+
+- **Customers** — maintain customer records
+- **Catalogue** — maintain products and services
+- **Branches** — maintain locations
+- **Tax profile** — maintain the business tax profile
+- **Invoice numbering** — maintain the invoice sequence
+- **Taxes** — maintain tax definitions
+
+Scroll the tab bar horizontally if all options do not fit on screen. After saving or adding a record, the relevant list refreshes automatically. To remove a record, use the trash control beside that record. Refresh or switch tabs if a saved value does not appear immediately.
 
 ### Customers
 
@@ -201,12 +249,14 @@ Changing a workspace resets the business selection. Records in Operations and NR
 
 Open **NRS** and use **Technical & Compliance Capabilities** to prepare the engineering integration foundation:
 
-- Select ERP, accounting, POS, or custom API integration.
-- Enter an HTTPS base URL and OAuth 2.0 Client ID.
-- Enter only a vault or KMS secret reference, never the OAuth client secret itself.
-- Save source-to-NRS code mappings for tax, product, service, invoice fields, units, or currencies.
-- Run a schema compliance check for a selected test invoice.
-- Review UBL-style payload, test IRN, test JAdES signing metadata, validation findings, and audit events.
+1. Scroll to **Technical & Compliance Capabilities**.
+2. Under **Integration connection**, enter a connection name and choose ERP, Accounting software, POS system, or Custom API.
+3. Enter an HTTPS webhook or API base URL, OAuth 2.0 Client ID, and a vault or KMS secret reference.
+4. Select **Save connection**. A saved connection appears below the form; do not enter the actual OAuth secret in this field.
+5. Under **Schema mapping & validation**, choose a mapping type: local tax code, product code, service code, invoice field, unit, or currency.
+6. Enter the local source code and the corresponding NRS/UBL code, then select **Save code mapping**.
+7. Create or select a test invoice in the Scenario Simulator.
+8. Select **Run schema compliance check**. Results appear with the check type, status, findings, and check time.
 
 These controls support an integration and compliance foundation only. UBL/JAdES payloads and signatures are simulated and must not be treated as official NRS submissions or legally valid signatures. Official provider credentials, certificates, and transmission approval remain disabled until separately verified.
 
